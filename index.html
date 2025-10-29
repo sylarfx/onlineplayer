@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video.js 多码率解析播放器</title>
+
+    <link href="https://vjs.zencdn.net/8.6.1/video-js.css" rel="stylesheet" />
+
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+        }
+        #video-container {
+            width: 100%;
+            height: 100%;
+        }
+        .video-js {
+            width: 100%;
+            height: 100%;
+        }
+        #message-overlay { /* 用于显示错误或提示 */
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 20px;
+            border-radius: 8px;
+            font-family: sans-serif;
+            z-index: 10;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="video-container">
+        <video
+            id="my-video"
+            class="video-js vjs-default-skin"
+            controls
+            preload="auto"
+            data-setup='{}'
+        >
+            </video>
+    </div>
+
+    <div id="message-overlay" style="display:none;"></div>
+
+    <script src="https://vjs.zencdn.net/8.6.1/video.min.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const params = new URLSearchParams(window.location.search);
+            const parserUrl = params.get('parser');
+            const videoUrlEncoded = params.get('video_url');
+            const overlay = document.getElementById('message-overlay');
+            const videoElement = document.getElementById('my-video');
+
+            if (!parserUrl || !videoUrlEncoded) {
+                overlay.textContent = '错误：缺少解析器 (parser) 或视频地址 (video_url) 参数！';
+                overlay.style.display = 'block';
+                return;
+            }
+
+            const decodedVideoUrl = decodeURIComponent(videoUrlEncoded);
+            const fullParserLink = parserUrl + decodedVideoUrl;
+
+            // 1. 初始化 Video.js 播放器
+            const player = videojs(videoElement, { 
+                // 启用 HLS 支持
+                html5: {
+                    hls: {
+                        withCredentials: false
+                    }
+                }
+            }, function() {
+                console.log('Video.js 播放器已初始化');
+                
+                // 2. 设置视频源（**核心步骤**）
+                // **假设这个 fullParserLink 现在直接返回了视频流地址 (.m3u8 或 .mp4)**
+                this.src({
+                    src: fullParserLink,
+                    // 假设流是 HLS 格式，如果是 MP4 请改为 'video/mp4'
+                    type: 'application/x-mpegURL' 
+                });
+
+                // 3. 尝试播放并处理自动播放限制
+                this.play().then(() => {
+                    // 播放成功
+                    overlay.style.display = 'none';
+                }).catch(error => {
+                    // 捕获自动播放错误 (NotAllowedError)
+                    overlay.textContent = '请点击视频区域开始播放（浏览器限制）';
+                    overlay.style.display = 'block';
+                    
+                    // 监听用户交互，一旦点击，就尝试播放
+                    const clickToPlay = () => {
+                         this.play();
+                         overlay.style.display = 'none';
+                         document.removeEventListener('click', clickToPlay);
+                    };
+                    document.addEventListener('click', clickToPlay);
+                });
+                
+                // 4. 监听错误
+                this.on('error', function() {
+                    const error = this.error();
+                    overlay.textContent = `播放失败，请尝试其他解析接口。错误代码: ${error.code}`;
+                    overlay.style.display = 'block';
+                });
+            });
+            
+            // 确保播放器尺寸适应窗口变化
+            player.fluid(true);
+        });
+    </script>
+</body>
+</html>
